@@ -1,0 +1,2469 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Shadow Bay 3D — Песочница в стиле Vice City</title>
+  <style>
+    :root {
+      --pink: #ff4fa3;
+      --cyan: #38e8ff;
+      --gold: #ffd166;
+      --red: #ff4d4d;
+      --green: #42e88c;
+      --glass: rgba(14, 12, 24, 0.72);
+      --border: rgba(255, 255, 255, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #140f24;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: none;
+    }
+
+    #hud.visible {
+      display: block;
+    }
+
+    .hud-top-right {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.9);
+    }
+
+    .hud-money {
+      font-size: clamp(20px, 4.2vw, 28px);
+      font-weight: 800;
+      color: var(--green);
+      letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+
+    .hud-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 132px;
+    }
+
+    .bar-track {
+      height: 8px;
+      background: rgba(0, 0, 0, 0.58);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      transition: width 0.12s linear;
+    }
+
+    #hpBar { background: linear-gradient(90deg, #ff385c, #ff6b6b); width: 100%; }
+    #armorBar { background: linear-gradient(90deg, #22b8cf, #66e8ff); width: 60%; }
+
+    .wanted-stars {
+      display: flex;
+      gap: 3px;
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    .star {
+      color: rgba(255, 255, 255, 0.2);
+      transition: color 0.15s ease, transform 0.15s ease;
+    }
+
+    .star.on {
+      color: var(--gold);
+      filter: drop-shadow(0 0 6px rgba(255, 209, 102, 0.85));
+    }
+
+    .star.flash {
+      animation: starBlink 0.5s infinite alternate;
+    }
+
+    @keyframes starBlink {
+      from { color: #ff4d6d; transform: scale(1.08); }
+      to { color: #4db8ff; transform: scale(1); }
+    }
+
+    .weapon-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .weapon-chip span.ammo {
+      color: var(--cyan);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top Left: Controls / Sound / Kills */
+    .hud-top-left {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      color: #fff;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+    }
+
+    .icon-btn:active { transform: scale(0.94); }
+
+    .kills-badge {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffd6e9;
+      backdrop-filter: blur(8px);
+    }
+
+    /* Minimap */
+    #minimapWrap {
+      position: absolute;
+      top: max(54px, calc(env(safe-area-inset-top) + 42px));
+      left: max(12px, env(safe-area-inset-left));
+      width: 108px;
+      height: 108px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.55);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+      background: #14222f;
+    }
+
+    #minimap {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Speedometer & Vehicle Label */
+    #vehicleHud {
+      position: absolute;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      align-items: baseline;
+      gap: 10px;
+      background: var(--glass);
+      border: 1px solid rgba(56, 232, 255, 0.45);
+      padding: 6px 14px;
+      border-radius: 99px;
+      backdrop-filter: blur(8px);
+    }
+
+    #vehicleHud.visible { display: flex; }
+
+    #vehName {
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--pink);
+      font-weight: 800;
+    }
+
+    #vehSpeed {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--cyan);
+      font-variant-numeric: tabular-nums;
+    }
+
+    #vehHpWrap {
+      width: 44px;
+      height: 6px;
+      background: rgba(0,0,0,0.6);
+      border-radius: 3px;
+      overflow: hidden;
+      align-self: center;
+    }
+
+    #vehHpFill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #ff4d4d, #ffd166, #42e88c);
+    }
+
+    /* Toast messages */
+    #toast {
+      position: absolute;
+      top: 18%;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: clamp(14px, 3vw, 20px);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold);
+      text-shadow: 0 3px 12px rgba(0,0,0,0.95);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    #toast.show { opacity: 1; }
+
+    /* Crosshair */
+    #crosshair {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      width: 18px;
+      height: 18px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      opacity: 0.72;
+    }
+
+    #crosshair::before, #crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 4px rgba(0,0,0,0.9);
+    }
+    #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
+    #crosshair::after { top: 8px; left: 0; width: 18px; height: 2px; }
+    #crosshair.locked::before, #crosshair.locked::after { background: var(--red); }
+
+    /* Touch Controls */
+    .touch-zone {
+      position: absolute;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      z-index: 15;
+      pointer-events: auto;
+    }
+
+    #footLeft {
+      left: max(16px, env(safe-area-inset-left));
+      width: 126px;
+      height: 126px;
+      border-radius: 50%;
+      background: rgba(15, 14, 28, 0.38);
+      border: 2px solid rgba(255, 255, 255, 0.24);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #joyKnob {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.6), rgba(255, 79, 163, 0.55));
+      border: 2px solid rgba(255, 255, 255, 0.65);
+      pointer-events: none;
+      transform: translate(0px, 0px);
+    }
+
+    #driveLeft {
+      left: max(14px, env(safe-area-inset-left));
+      display: none;
+      gap: 10px;
+    }
+
+    #footRight, #driveRight {
+      right: max(16px, env(safe-area-inset-right));
+      display: grid;
+      gap: 10px;
+    }
+
+    #footRight {
+      grid-template-columns: repeat(2, 62px);
+      grid-template-rows: repeat(2, 58px);
+    }
+
+    #driveRight {
+      display: none;
+      grid-template-columns: repeat(2, 64px);
+      grid-template-rows: repeat(2, 58px);
+    }
+
+    .pad-btn {
+      width: 62px;
+      height: 58px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      background: rgba(14, 12, 26, 0.56);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      backdrop-filter: blur(5px);
+      cursor: pointer;
+    }
+
+    .pad-btn.big {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      font-size: 12px;
+    }
+
+    .pad-btn.fire {
+      background: rgba(255, 56, 92, 0.58);
+      border-color: rgba(255, 160, 180, 0.85);
+    }
+
+    .pad-btn.gas {
+      background: rgba(66, 232, 140, 0.48);
+      border-color: rgba(150, 255, 198, 0.85);
+    }
+
+    .pad-btn.car {
+      background: rgba(56, 232, 255, 0.42);
+      border-color: rgba(150, 245, 255, 0.85);
+    }
+
+    .pad-btn.pressed {
+      transform: scale(0.91);
+      filter: brightness(1.3);
+    }
+
+    .steer-btn {
+      width: 66px;
+      height: 66px;
+      border-radius: 16px;
+      font-size: 24px;
+    }
+
+    /* Mode switching */
+    #hud.in-car #footLeft,
+    #hud.in-car #footRight { display: none; }
+    #hud.in-car #driveLeft { display: flex; }
+    #hud.in-car #driveRight { display: grid; }
+
+    #btnEnterCar {
+      display: none;
+    }
+    #btnEnterCar.available {
+      display: flex;
+      animation: pulseCyan 1s infinite alternate;
+    }
+    @keyframes pulseCyan {
+      from { box-shadow: 0 0 6px rgba(56, 232, 255, 0.4); }
+      to { box-shadow: 0 0 18px rgba(56, 232, 255, 0.9); }
+    }
+
+    /* Damage flash */
+    #hurtFlash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9;
+      background: radial-gradient(circle, transparent 45%, rgba(255, 32, 64, 0.65) 100%);
+      opacity: 0;
+      transition: opacity 0.14s ease;
+    }
+
+    /* Start / Wasted Overlay */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background:
+        radial-gradient(ellipse at 50% 25%, rgba(255, 79, 163, 0.35), transparent 60%),
+        linear-gradient(180deg, rgba(18, 11, 34, 0.72), rgba(10, 8, 18, 0.9));
+      backdrop-filter: blur(6px);
+    }
+
+    .overlay.hidden { display: none; }
+
+    .overlay-card {
+      width: min(460px, 100%);
+      background: rgba(16, 12, 28, 0.88);
+      border: 1.5px solid rgba(255, 79, 163, 0.55);
+      border-radius: 16px;
+      padding: 26px 22px;
+      text-align: center;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75), 0 0 40px rgba(255, 79, 163, 0.18);
+    }
+
+    .logo-kicker {
+      font-size: 11px;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .logo-title {
+      margin: 0;
+      font-size: clamp(32px, 8vw, 48px);
+      font-weight: 900;
+      font-style: italic;
+      line-height: 0.98;
+      text-transform: uppercase;
+      color: #fff;
+      text-shadow: 0 4px 0 #d9267e, 0 0 26px rgba(255, 79, 163, 0.65);
+    }
+
+    .logo-sub {
+      margin: 12px 0 18px;
+      font-size: 13.5px;
+      color: #d8d1e8;
+      line-height: 1.48;
+    }
+
+    .controls-hint {
+      text-align: left;
+      background: rgba(0, 0, 0, 0.36);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 11px 13px;
+      margin-bottom: 18px;
+      font-size: 12px;
+      color: #d5cee6;
+      display: grid;
+      gap: 4px;
+    }
+
+    .controls-hint b { color: var(--gold); }
+
+    .start-btn {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 20px;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #16091e;
+      background: linear-gradient(90deg, #ff5fb0, #ffd166);
+      box-shadow: 0 10px 26px rgba(255, 79, 163, 0.42);
+      cursor: pointer;
+    }
+
+    .start-btn:active { transform: scale(0.97); }
+
+    @media (min-width: 760px) {
+      #minimapWrap {
+        width: 132px;
+        height: 132px;
+      }
+      .hud-bars { width: 160px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <div id="hurtFlash"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="crosshair"></div>
+    <div id="toast"></div>
+
+    <div class="hud-top-left">
+      <button type="button" class="icon-btn" id="btnAudio" title="Звук">🔊</button>
+      <button type="button" class="icon-btn" id="btnRespawn" title="Вернуть авто">↻ Авто</button>
+      <div class="kills-badge" id="killsBadge">☠ 0</div>
+    </div>
+
+    <div id="minimapWrap">
+      <canvas id="minimap" width="140" height="140"></canvas>
+    </div>
+
+    <div class="hud-top-right">
+      <div class="hud-money" id="moneyEl">$0</div>
+      <div class="wanted-stars" id="starsEl" aria-label="Уровень розыска">
+        <span class="star">★</span>
+        <span class="star">★</span>
+        <span class="star">★</span>
+        <span class="star">★</span>
+        <span class="star">★</span>
+      </div>
+      <div class="hud-bars">
+        <div class="bar-track"><div class="bar-fill" id="hpBar"></div></div>
+        <div class="bar-track"><div class="bar-fill" id="armorBar"></div></div>
+      </div>
+      <div class="weapon-chip" id="weaponChip">
+        <span id="weaponName">ПИСТОЛЕТ</span>
+        <span class="ammo" id="weaponAmmo">∞</span>
+      </div>
+    </div>
+
+    <div id="vehicleHud">
+      <span id="vehName">ZENTORNO</span>
+      <span id="vehSpeed">0 км/ч</span>
+      <div id="vehHpWrap"><div id="vehHpFill"></div></div>
+    </div>
+
+    <!-- On-foot touch controls -->
+    <div class="touch-zone" id="footLeft">
+      <div id="joyKnob"></div>
+    </div>
+
+    <div class="touch-zone" id="footRight">
+      <button type="button" class="pad-btn car" id="btnEnterCar"><span>🚗</span><span>Сесть</span></button>
+      <button type="button" class="pad-btn" id="btnWeapon"><span>🔫</span><span>Оружие</span></button>
+      <button type="button" class="pad-btn" id="btnJump"><span>⬆</span><span>Прыжок</span></button>
+      <button type="button" class="pad-btn fire" id="btnFire"><span>💥</span><span>Огонь</span></button>
+    </div>
+
+    <!-- Driving touch controls -->
+    <div class="touch-zone" id="driveLeft">
+      <button type="button" class="pad-btn steer-btn" id="btnLeft">◀</button>
+      <button type="button" class="pad-btn steer-btn" id="btnRight">▶</button>
+    </div>
+
+    <div class="touch-zone" id="driveRight">
+      <button type="button" class="pad-btn car" id="btnExitCar"><span>🚶</span><span>Выйти</span></button>
+      <button type="button" class="pad-btn fire" id="btnDriveFire"><span>💥</span><span>Огонь</span></button>
+      <button type="button" class="pad-btn" id="btnBrake"><span>■</span><span>Тормоз</span></button>
+      <button type="button" class="pad-btn gas" id="btnGas"><span>▲</span><span>Газ</span></button>
+    </div>
+  </div>
+
+  <!-- Start Overlay -->
+  <div class="overlay" id="startOverlay">
+    <div class="overlay-card">
+      <div class="logo-kicker">Shadow Zentorno Edition</div>
+      <h1 class="logo-title">Shadow Bay 3D</h1>
+      <p class="logo-sub">
+        Небольшой 3D-город у океана в духе <b>GTA 3 / Vice City</b>: неоновые отели, пальмы, трамплины, твой суперкар <b>Shadow Zentorno</b>, уличный трафик, перестрелки и погони с полицией!
+      </p>
+      <div class="controls-hint">
+        <div><b>На iPhone / телефоне:</b> левый джойстик — бег, свайп по экрану — поворот камеры, кнопки справа — огонь, оружие, прыжок и посадка в авто.</div>
+        <div><b>На ПК:</b> WASD — движение/езда, мышь (зажать) или Q/E — камера, Space — огонь/ручник, F — сесть/выйти, 1/2/3 — оружие.</div>
+      </div>
+      <button type="button" class="start-btn" id="btnStart">▶ Играть</button>
+    </div>
+  </div>
+
+  <!-- Wasted Overlay -->
+  <div class="overlay hidden" id="wastedOverlay">
+    <div class="overlay-card">
+      <div class="logo-kicker" style="color:var(--red);">Shadow Bay Hospital</div>
+      <h2 class="logo-title" style="color:#ff5470; text-shadow:0 4px 0 #660e20;">Потрачено</h2>
+      <p class="logo-sub" id="wastedStats">Ты пал в перестрелке. Больница спишет немного наличных.</p>
+      <button type="button" class="start-btn" id="btnRetry">↺ Возродиться</button>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    // ==================== AUDIO (Procedural Web Audio) ====================
+    let audioCtx = null;
+    let soundOn = true;
+    let engineOsc = null;
+    let engineGain = null;
+    let sirenOsc = null;
+    let sirenGain = null;
+
+    function initAudio() {
+      if (audioCtx) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+      // Continuous engine tone
+      engineOsc = audioCtx.createOscillator();
+      engineOsc.type = 'sawtooth';
+      engineOsc.frequency.value = 55;
+      const filt = audioCtx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 240;
+      engineGain = audioCtx.createGain();
+      engineGain.gain.value = 0;
+      engineOsc.connect(filt).connect(engineGain).connect(audioCtx.destination);
+      engineOsc.start();
+      // Siren
+      sirenOsc = audioCtx.createOscillator();
+      sirenOsc.type = 'triangle';
+      sirenOsc.frequency.value = 600;
+      sirenGain = audioCtx.createGain();
+      sirenGain.gain.value = 0;
+      sirenOsc.connect(sirenGain).connect(audioCtx.destination);
+      sirenOsc.start();
+    }
+
+    function playNoiseBurst(duration, freq, vol) {
+      if (!audioCtx || !soundOn) return;
+      const len = Math.floor(audioCtx.sampleRate * duration);
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const f = audioCtx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = freq;
+      const g = audioCtx.createGain();
+      g.gain.value = vol;
+      src.connect(f).connect(g).connect(audioCtx.destination);
+      src.start();
+    }
+
+    function sfxShot(type) {
+      if (type === 0) playNoiseBurst(0.11, 1400, 0.22);
+      else if (type === 1) playNoiseBurst(0.24, 520, 0.36);
+      else playNoiseBurst(0.08, 1750, 0.17);
+    }
+
+    function sfxExplosion() {
+      playNoiseBurst(0.65, 190, 0.45);
+    }
+
+    function sfxCash() {
+      if (!audioCtx || !soundOn) return;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sine';
+      const now = audioCtx.currentTime;
+      o.frequency.setValueAtTime(760, now);
+      o.frequency.setValueAtTime(1060, now + 0.06);
+      g.gain.setValueAtTime(0.12, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(now);
+      o.stop(now + 0.24);
+    }
+
+    function sfxDoor() {
+      playNoiseBurst(0.12, 320, 0.14);
+    }
+
+    function updateContinuousAudio(speedRatio, hasSiren, t) {
+      if (!audioCtx || !soundOn) {
+        if (engineGain) engineGain.gain.value = 0;
+        if (sirenGain) sirenGain.gain.value = 0;
+        return;
+      }
+      if (engineGain) {
+        engineGain.gain.value = speedRatio >= 0 ? 0.045 + Math.min(speedRatio, 1) * 0.075 : 0;
+        engineOsc.frequency.value = 48 + Math.min(Math.max(speedRatio, 0), 1.4) * 115;
+      }
+      if (sirenGain) {
+        sirenGain.gain.value = hasSiren ? 0.025 : 0;
+        sirenOsc.frequency.value = 620 + Math.sin(t * 7.5) * 190;
+      }
+    }
+
+    // ==================== MATRIX MATH ====================
+    function mat4Identity() {
+      const m = new Float32Array(16);
+      m[0] = m[5] = m[10] = m[15] = 1;
+      return m;
+    }
+
+    function mat4Perspective(fov, aspect, near, far) {
+      const f = 1 / Math.tan(fov / 2);
+      const nf = 1 / (near - far);
+      const m = new Float32Array(16);
+      m[0] = f / aspect;
+      m[5] = f;
+      m[10] = (far + near) * nf;
+      m[11] = -1;
+      m[14] = (2 * far * near) * nf;
+      return m;
+    }
+
+    function mat4LookAt(ex, ey, ez, tx, ty, tz) {
+      let zx = ex - tx, zy = ey - ty, zz = ez - tz;
+      let zl = Math.hypot(zx, zy, zz) || 1;
+      zx /= zl; zy /= zl; zz /= zl;
+      let xx = zz, xy = 0, xz = -zx; // up(0,1,0) x z
+      let xl = Math.hypot(xx, xy, xz) || 1;
+      xx /= xl; xz /= xl;
+      const yx = zy * xz - zz * xy;
+      const yy = zz * xx - zx * xz;
+      const yz = zx * xy - zy * xx;
+      const m = new Float32Array(16);
+      m[0] = xx; m[1] = yx; m[2] = zx; m[3] = 0;
+      m[4] = xy; m[5] = yy; m[6] = zy; m[7] = 0;
+      m[8] = xz; m[9] = yz; m[10] = zz; m[11] = 0;
+      m[12] = -(xx * ex + xy * ey + xz * ez);
+      m[13] = -(yx * ex + yy * ey + yz * ez);
+      m[14] = -(zx * ex + zy * ey + zz * ez);
+      m[15] = 1;
+      return m;
+    }
+
+    function mat4Mul(a, b) {
+      const out = new Float32Array(16);
+      for (let i = 0; i < 4; i++) {
+        const ai0 = a[i], ai1 = a[i + 4], ai2 = a[i + 8], ai3 = a[i + 12];
+        out[i] = ai0 * b[0] + ai1 * b[1] + ai2 * b[2] + ai3 * b[3];
+        out[i + 4] = ai0 * b[4] + ai1 * b[5] + ai2 * b[6] + ai3 * b[7];
+        out[i + 8] = ai0 * b[8] + ai1 * b[9] + ai2 * b[10] + ai3 * b[11];
+        out[i + 12] = ai0 * b[12] + ai1 * b[13] + ai2 * b[14] + ai3 * b[15];
+      }
+      return out;
+    }
+
+    function mat4TRS(tx, ty, tz, yaw, pitch, roll, sx, sy, sz) {
+      const cy = Math.cos(yaw), syw = Math.sin(yaw);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const cr = Math.cos(roll), sr = Math.sin(roll);
+      const m = new Float32Array(16);
+      // R = Ry * Rx * Rz
+      m[0] = (cy * cr + syw * sp * sr) * sx;
+      m[1] = (cp * sr) * sx;
+      m[2] = (-syw * cr + cy * sp * sr) * sx;
+      m[3] = 0;
+
+      m[4] = (-cy * sr + syw * sp * cr) * sy;
+      m[5] = (cp * cr) * sy;
+      m[6] = (syw * sr + cy * sp * cr) * sy;
+      m[7] = 0;
+
+      m[8] = (syw * cp) * sz;
+      m[9] = (-sp) * sz;
+      m[10] = (cy * cp) * sz;
+      m[11] = 0;
+
+      m[12] = tx; m[13] = ty; m[14] = tz; m[15] = 1;
+      return m;
+    }
+
+    // ==================== WEBGL INIT ====================
+    const canvas = document.getElementById('gameCanvas');
+    const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' })
+      || canvas.getContext('experimental-webgl');
+
+    if (!gl) {
+      document.body.innerHTML = '<div style="padding:32px;text-align:center;font-family:sans-serif">Твой браузер не поддерживает WebGL. Открой страницу в актуальном Safari / Chrome.</div>';
+      return;
+    }
+
+    const VS = `
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      attribute vec2 aUV;
+      uniform mat4 uVP;
+      uniform mat4 uModel;
+      varying vec3 vNorm;
+      varying vec2 vUV;
+      varying float vDist;
+      void main() {
+        vec4 world = uModel * vec4(aPos, 1.0);
+        vNorm = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNorm);
+        vUV = aUV;
+        vec4 clip = uVP * world;
+        vDist = length(clip.xyz);
+        gl_Position = clip;
+      }
+    `;
+
+    const FS = `
+      precision mediump float;
+      varying vec3 vNorm;
+      varying vec2 vUV;
+      varying float vDist;
+      uniform vec4 uColor;
+      uniform sampler2D uTex;
+      uniform float uUseTex;
+      uniform vec3 uLightDir;
+      uniform vec3 uAmbient;
+      uniform vec3 uSunColor;
+      uniform vec3 uFogColor;
+      uniform float uFogStart;
+      uniform float uFogEnd;
+      uniform float uEmissive;
+      void main() {
+        vec4 base = uColor;
+        if (uUseTex > 0.5) {
+          base *= texture2D(uTex, vUV);
+        }
+        float diff = max(dot(normalize(vNorm), normalize(uLightDir)), 0.0);
+        vec3 lit = base.rgb * (uAmbient + uSunColor * diff * 0.85);
+        vec3 col = mix(lit, base.rgb, uEmissive);
+        float fog = clamp((vDist - uFogStart) / (uFogEnd - uFogStart), 0.0, 1.0);
+        col = mix(col, uFogColor, fog);
+        gl_FragColor = vec4(col, base.a);
+      }
+    `;
+
+    function compileShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(s));
+      }
+      return s;
+    }
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const loc = {
+      aPos: gl.getAttribLocation(prog, 'aPos'),
+      aNorm: gl.getAttribLocation(prog, 'aNorm'),
+      aUV: gl.getAttribLocation(prog, 'aUV'),
+      uVP: gl.getUniformLocation(prog, 'uVP'),
+      uModel: gl.getUniformLocation(prog, 'uModel'),
+      uColor: gl.getUniformLocation(prog, 'uColor'),
+      uTex: gl.getUniformLocation(prog, 'uTex'),
+      uUseTex: gl.getUniformLocation(prog, 'uUseTex'),
+      uLightDir: gl.getUniformLocation(prog, 'uLightDir'),
+      uAmbient: gl.getUniformLocation(prog, 'uAmbient'),
+      uSunColor: gl.getUniformLocation(prog, 'uSunColor'),
+      uFogColor: gl.getUniformLocation(prog, 'uFogColor'),
+      uFogStart: gl.getUniformLocation(prog, 'uFogStart'),
+      uFogEnd: gl.getUniformLocation(prog, 'uFogEnd'),
+      uEmissive: gl.getUniformLocation(prog, 'uEmissive')
+    };
+
+    gl.enableVertexAttribArray(loc.aPos);
+    gl.enableVertexAttribArray(loc.aNorm);
+    gl.enableVertexAttribArray(loc.aUV);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    // Vice City Golden-Pink Sunset Palette
+    const FOG_COLOR = [0.76, 0.44, 0.62];
+    gl.uniform3f(loc.uLightDir, 0.55, 0.62, 0.56);
+    gl.uniform3f(loc.uAmbient, 0.52, 0.42, 0.56);
+    gl.uniform3f(loc.uSunColor, 1.05, 0.80, 0.62);
+    gl.uniform3fv(loc.uFogColor, FOG_COLOR);
+    gl.uniform1f(loc.uFogStart, 82);
+    gl.uniform1f(loc.uFogEnd, 225);
+    gl.uniform1i(loc.uTex, 0);
+
+    // ==================== PROCEDURAL TEXTURES ====================
+    function makeTexture(size, drawFn) {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const g = c.getContext('2d');
+      drawFn(g, size);
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return t;
+    }
+
+    const texBuilding = makeTexture(128, (g, s) => {
+      g.fillStyle = '#ddd7e0';
+      g.fillRect(0, 0, s, s);
+      // subtle concrete grain
+      for (let i = 0; i < 180; i++) {
+        g.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)';
+        g.fillRect(Math.random() * s, Math.random() * s, 3, 3);
+      }
+      // Art Deco horizontal trim
+      g.fillStyle = 'rgba(0,0,0,0.14)';
+      for (let y = 0; y < s; y += 32) g.fillRect(0, y, s, 3);
+      // windows
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const x = c * 32 + 7;
+          const y = r * 32 + 9;
+          const lit = (r * 7 + c * 13) % 5 === 0 || (r + c) % 4 === 0;
+          g.fillStyle = lit ? '#ffe6a3' : '#26344a';
+          g.fillRect(x, y, 18, 17);
+          g.strokeStyle = 'rgba(255,255,255,0.35)';
+          g.lineWidth = 1.2;
+          g.strokeRect(x, y, 18, 17);
+        }
+      }
+    });
+
+    const texRoad = makeTexture(128, (g, s) => {
+      g.fillStyle = '#2d2d36';
+      g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 420; i++) {
+        const v = 35 + Math.floor(Math.random() * 28);
+        g.fillStyle = `rgb(${v},${v},${v + 8})`;
+        g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+      }
+      // subtle side curbs
+      g.fillStyle = 'rgba(255,255,255,0.22)';
+      g.fillRect(4, 0, 3, s);
+      g.fillRect(s - 7, 0, 3, s);
+      // center dashed yellow line
+      g.fillStyle = '#f2c14e';
+      g.fillRect(s / 2 - 2.5, 10, 5, 36);
+      g.fillRect(s / 2 - 2.5, 74, 5, 36);
+    });
+
+    const texSidewalk = makeTexture(64, (g, s) => {
+      g.fillStyle = '#a8a2ac';
+      g.fillRect(0, 0, s, s);
+      g.strokeStyle = 'rgba(40,36,48,0.28)';
+      g.lineWidth = 2;
+      g.strokeRect(1, 1, s - 2, s - 2);
+      g.beginPath();
+      g.moveTo(s / 2, 0); g.lineTo(s / 2, s);
+      g.moveTo(0, s / 2); g.lineTo(s, s / 2);
+      g.stroke();
+    });
+
+    const texSand = makeTexture(64, (g, s) => {
+      g.fillStyle = '#e7c998';
+      g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 200; i++) {
+        g.fillStyle = Math.random() > 0.5 ? 'rgba(255,248,220,0.35)' : 'rgba(176,132,78,0.25)';
+        g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+      }
+    });
+
+    const texGrass = makeTexture(64, (g, s) => {
+      g.fillStyle = '#4f9c60';
+      g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 220; i++) {
+        g.fillStyle = Math.random() > 0.5 ? 'rgba(110,196,118,0.35)' : 'rgba(44,98,54,0.28)';
+        g.fillRect(Math.random() * s, Math.random() * s, 3, 3);
+      }
+    });
+
+    // ==================== PRIMITIVE MESHES ====================
+    function createMesh(pos, norm, uv) {
+      const m = {
+        pos: gl.createBuffer(),
+        norm: gl.createBuffer(),
+        uv: gl.createBuffer(),
+        count: pos.length / 3
+      };
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.pos);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.norm);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norm), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.uv);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uv), gl.STATIC_DRAW);
+      return m;
+    }
+
+    function pushBox(arrP, arrN, arrU, cx, cy, cz, sx, sy, sz, uScale = 1, vScale = 1) {
+      const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+      const faces = [
+        // +Z
+        { n: [0,0,1], v: [[-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]], u: [[0,vScale],[uScale,vScale],[uScale,0],[0,0]] },
+        // -Z
+        { n: [0,0,-1], v: [[hx,-hy,-hz],[-hx,-hy,-hz],[-hx,hy,-hz],[hx,hy,-hz]], u: [[0,vScale],[uScale,vScale],[uScale,0],[0,0]] },
+        // +X
+        { n: [1,0,0], v: [[hx,-hy,hz],[hx,-hy,-hz],[hx,hy,-hz],[hx,hy,hz]], u: [[0,vScale],[uScale,vScale],[uScale,0],[0,0]] },
+        // -X
+        { n: [-1,0,0], v: [[-hx,-hy,-hz],[-hx,-hy,hz],[-hx,hy,hz],[-hx,hy,-hz]], u: [[0,vScale],[uScale,vScale],[uScale,0],[0,0]] },
+        // +Y
+        { n: [0,1,0], v: [[-hx,hy,hz],[hx,hy,hz],[hx,hy,-hz],[-hx,hy,-hz]], u: [[0,vScale],[uScale,vScale],[uScale,0],[0,0]] },
+        // -Y
+        { n: [0,-1,0], v: [[-hx,-hy,-hz],[hx,-hy,-hz],[hx,-hy,hz],[-hx,-hy,hz]], u: [[0,vScale],[uScale,vScale],[uScale,0],[0,0]] }
+      ];
+      for (const f of faces) {
+        for (const i of [0, 1, 2, 0, 2, 3]) {
+          arrP.push(cx + f.v[i][0], cy + f.v[i][1], cz + f.v[i][2]);
+          arrN.push(f.n[0], f.n[1], f.n[2]);
+          arrU.push(f.u[i][0], f.u[i][1]);
+        }
+      }
+    }
+
+    // Unit box centered at (0,0,0)
+    const boxMesh = (() => {
+      const p = [], n = [], u = [];
+      pushBox(p, n, u, 0, 0, 0, 1, 1, 1, 1, 1);
+      return createMesh(p, n, u);
+    })();
+
+    // Ground quad lying flat at y=0
+    const quadMesh = (() => {
+      const p = [-0.5,0,0.5, 0.5,0,0.5, 0.5,0,-0.5, -0.5,0,0.5, 0.5,0,-0.5, -0.5,0,-0.5];
+      const n = [0,1,0, 0,1,0, 0,1,0, 0,1,0, 0,1,0, 0,1,0];
+      const u = [0,1, 1,1, 1,0, 0,1, 1,0, 0,0];
+      return createMesh(p, n, u);
+    })();
+
+    // Wedge mesh (for stunt ramps & sports car hood)
+    const rampMesh = (() => {
+      // base y=0, rises from z=-0.5 (y=0) to z=+0.5 (y=1)
+      const p = [], n = [], u = [];
+      const addTri = (a, b, c, nn) => {
+        p.push(...a, ...b, ...c);
+        n.push(...nn, ...nn, ...nn);
+        u.push(0,0, 1,0, 0.5,1);
+      };
+      // Slope (faces +Y and -Z)
+      const sn = [0, 0.707, -0.707];
+      addTri([-0.5,0,-0.5], [0.5,1,0.5], [0.5,0,-0.5], sn);
+      addTri([-0.5,0,-0.5], [-0.5,1,0.5], [0.5,1,0.5], sn);
+      // Back wall (+Z)
+      addTri([0.5,0,0.5], [0.5,1,0.5], [-0.5,1,0.5], [0,0,1]);
+      addTri([0.5,0,0.5], [-0.5,1,0.5], [-0.5,0,0.5], [0,0,1]);
+      // Left (-X)
+      addTri([-0.5,0,-0.5], [-0.5,0,0.5], [-0.5,1,0.5], [-1,0,0]);
+      // Right (+X)
+      addTri([0.5,0,-0.5], [0.5,1,0.5], [0.5,0,0.5], [1,0,0]);
+      return createMesh(p, n, u);
+    })();
+
+    let activeMesh = null;
+    function bindMesh(m) {
+      if (activeMesh === m) return;
+      activeMesh = m;
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.pos);
+      gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.norm);
+      gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.uv);
+      gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0);
+    }
+
+    function drawBox(tx, ty, tz, sx, sy, sz, color, yaw = 0, tex = null, emissive = 0, pitch = 0, roll = 0) {
+      bindMesh(boxMesh);
+      gl.uniformMatrix4fv(loc.uModel, false, mat4TRS(tx, ty, tz, yaw, pitch, roll, sx, sy, sz));
+      gl.uniform4fv(loc.uColor, color);
+      if (tex) {
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1f(loc.uUseTex, 1);
+      } else {
+        gl.uniform1f(loc.uUseTex, 0);
+      }
+      gl.uniform1f(loc.uEmissive, emissive);
+      gl.drawArrays(gl.TRIANGLES, 0, boxMesh.count);
+    }
+
+    function drawGroundPatch(tx, ty, tz, sx, sz, color, tex = null, uvScale = 1, emissive = 0) {
+      bindMesh(quadMesh);
+      gl.uniformMatrix4fv(loc.uModel, false, mat4TRS(tx, ty, tz, 0, 0, 0, sx, 1, sz));
+      gl.uniform4fv(loc.uColor, color);
+      if (tex) {
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1f(loc.uUseTex, 1);
+      } else {
+        gl.uniform1f(loc.uUseTex, 0);
+      }
+      gl.uniform1f(loc.uEmissive, emissive);
+      gl.drawArrays(gl.TRIANGLES, 0, quadMesh.count);
+    }
+
+    function drawRamp(tx, ty, tz, sx, sy, sz, yaw, color) {
+      bindMesh(rampMesh);
+      gl.uniformMatrix4fv(loc.uModel, false, mat4TRS(tx, ty, tz, yaw, 0, 0, sx, sy, sz));
+      gl.uniform4fv(loc.uColor, color);
+      gl.uniform1f(loc.uUseTex, 0);
+      gl.uniform1f(loc.uEmissive, 0.08);
+      gl.drawArrays(gl.TRIANGLES, 0, rampMesh.count);
+    }
+
+    // ==================== CITY LAYOUT ("SHADOW BAY") ====================
+    // Roads at X = -72, -24, 24, 72; Z = -72, -24, 24, 72 (each road 14m wide)
+    const ROAD_LINES = [-72, -24, 24, 72];
+    const ROAD_W = 14;
+    const WORLD_MIN = -108;
+    const WORLD_MAX_Z = 108;
+    const BEACH_X = 96; // beach starts at x=82..118, ocean beyond 118
+
+    const colliders = []; // {minX, maxX, minZ, maxZ, maxY}
+    const buildings = []; // rendered via batched or simple list
+    const neonSigns = [];
+    const palmTrees = [];
+    const streetLamps = [];
+    const ramps = [
+      // {x, z, w, l, h, dir: 0(+Z) | Math.PI(-Z)}
+      { x: -24, z: 48, w: 6.5, l: 10, h: 3.1, yaw: 0 },
+      { x: 24, z: -48, w: 6.5, l: 10, h: 3.1, yaw: Math.PI },
+      { x: 72, z: 0, w: 6.5, l: 10, h: 2.8, yaw: 0 }
+    ];
+
+    function addBuilding(cx, cz, w, d, h, color, neonColor = null) {
+      buildings.push({ cx, cz, w, d, h, color });
+      colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, maxY: h });
+      if (neonColor) {
+        neonSigns.push({ cx, cz, w, d, h, color: neonColor });
+      }
+    }
+
+    // Build city blocks between road lines
+    const pastelPalette = [
+      [0.98, 0.72, 0.80, 1], // Vice pink
+      [0.58, 0.90, 0.92, 1], // Miami teal
+      [0.98, 0.86, 0.66, 1], // Warm sand gold
+      [0.90, 0.86, 0.96, 1], // Soft lavender
+      [0.96, 0.78, 0.68, 1], // Coral
+      [0.72, 0.78, 0.88, 1]  // Steel blue
+    ];
+    const neonPalette = [
+      [1, 0.25, 0.65, 1],
+      [0.2, 0.94, 1, 1],
+      [1, 0.84, 0.28, 1],
+      [1, 0.36, 0.32, 1]
+    ];
+
+    // 3x3 inner blocks (-48, 0, 48) x (-48, 0, 48)
+    const BLOCK_CENTERS = [-48, 0, 48];
+    const BLOCK_SIZE = 32; // between roads
+
+    let seed = 42;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+    for (let bi = 0; bi < BLOCK_CENTERS.length; bi++) {
+      for (let bj = 0; bj < BLOCK_CENTERS.length; bj++) {
+        const bx = BLOCK_CENTERS[bi];
+        const bz = BLOCK_CENTERS[bj];
+
+        // Center block (0, 0) = Palm Fountain Park Plaza (open space for fun!)
+        if (bx === 0 && bz === 0) {
+          // Small central fountain
+          colliders.push({ minX: -4.2, maxX: 4.2, minZ: -4.2, maxZ: 4.2, maxY: 1.4 });
+          for (const [px, pz] of [[-11, -11], [11, -11], [-11, 11], [11, 11], [-12, 0], [12, 0]]) {
+            palmTrees.push({ x: px, z: pz, h: 6.5 + rand() * 2.5 });
+          }
+          continue;
+        }
+
+        // East beachfront blocks (bx === 48): Art Deco hotels
+        if (bx === 48) {
+          const h1 = 18 + Math.floor(rand() * 14);
+          const col = pastelPalette[(bi + bj * 2) % pastelPalette.length];
+          const neon = neonPalette[(bj) % neonPalette.length];
+          addBuilding(bx, bz - 5, 22, 12, h1, col, neon);
+          addBuilding(bx - 4, bz + 9, 14, 9, 10 + Math.floor(rand() * 8), pastelPalette[(bj + 3) % pastelPalette.length], neonPalette[(bj + 1) % neonPalette.length]);
+          palmTrees.push({ x: bx + 11, z: bz + 10, h: 7.2 });
+          continue;
+        }
+
+        // Downtown West & Mid blocks: mix of towers
+        const isTower = (bx === -48 && bz === -48) || (bx === -48 && bz === 0);
+        if (isTower) {
+          addBuilding(bx - 4, bz - 4, 15, 15, 32 + Math.floor(rand() * 16), [0.36, 0.42, 0.56, 1], neonPalette[0]);
+          addBuilding(bx + 8, bz + 7, 11, 12, 18 + Math.floor(rand() * 10), pastelPalette[1], neonPalette[1]);
+        } else {
+          addBuilding(bx - 7, bz - 6, 12, 13, 14 + Math.floor(rand() * 12), pastelPalette[Math.floor(rand() * pastelPalette.length)], neonPalette[Math.floor(rand() * neonPalette.length)]);
+          addBuilding(bx + 7, bz + 5, 12, 14, 11 + Math.floor(rand() * 10), pastelPalette[Math.floor(rand() * pastelPalette.length)], Math.random() > 0.4 ? neonPalette[Math.floor(rand() * neonPalette.length)] : null);
+          addBuilding(bx + 7, bz - 8, 11, 9, 9 + Math.floor(rand() * 6), pastelPalette[Math.floor(rand() * pastelPalette.length)]);
+        }
+      }
+    }
+
+    // Outer West skyline backdrop buildings
+    for (let z = -72; z <= 72; z += 36) {
+      addBuilding(-96, z, 18, 22, 20 + Math.floor(rand() * 20), pastelPalette[Math.floor(rand() * pastelPalette.length)], neonPalette[Math.floor(rand() * neonPalette.length)]);
+    }
+    // Outer North & South blocks
+    for (let x = -48; x <= 48; x += 32) {
+      addBuilding(x, -96, 18, 16, 12 + Math.floor(rand() * 14), pastelPalette[Math.floor(rand() * pastelPalette.length)]);
+      addBuilding(x, 96, 18, 16, 10 + Math.floor(rand() * 12), pastelPalette[Math.floor(rand() * pastelPalette.length)], x === 0 ? neonPalette[2] : null);
+    }
+
+    // Beach palm trees & pier
+    for (let z = -88; z <= 88; z += 18) {
+      palmTrees.push({ x: 88 + (z % 36 === 0 ? 5 : 2), z, h: 6.5 + (Math.abs(z) % 5) * 0.5 });
+    }
+    // Street lamps along key crossroads
+    for (const rx of [-31, -17, 17, 31, 65]) {
+      for (const rz of [-56, -8, 8, 56]) {
+        streetLamps.push({ x: rx, z: rz });
+      }
+    }
+
+    // Pre-build batched static textured road mesh + sidewalk mesh + building mesh for blistering FPS
+    function buildStaticWorld() {
+      // Sidewalks (base platform for city blocks)
+      const swP = [], swN = [], swU = [];
+      for (const bx of BLOCK_CENTERS) {
+        for (const bz of BLOCK_CENTERS) {
+          if (bx === 0 && bz === 0) continue; // park is grass
+          pushBox(swP, swN, swU, bx, 0.08, bz, BLOCK_SIZE + 2, 0.16, BLOCK_SIZE + 2, 8, 8);
+        }
+      }
+      const sidewalks = createMesh(swP, swN, swU);
+
+      // Roads (simple flat strips with properly oriented UV lane markings)
+      const rdP = [], rdN = [], rdU = [];
+      for (const rx of ROAD_LINES) {
+        const hx = ROAD_W / 2, hz = 99;
+        for (const v of [[-hx,0.03,hz],[hx,0.03,hz],[hx,0.03,-hz],[-hx,0.03,hz],[hx,0.03,-hz],[-hx,0.03,-hz]]) {
+          rdP.push(rx + v[0], v[1], v[2]);
+          rdN.push(0, 1, 0);
+        }
+        rdU.push(0,14, 1,14, 1,0, 0,14, 1,0, 0,0);
+      }
+      for (const rz of ROAD_LINES) {
+        const hx = 84, hz = ROAD_W / 2;
+        for (const v of [[-hx,0.04,hz],[hx,0.04,hz],[hx,0.04,-hz],[-hx,0.04,hz],[hx,0.04,-hz],[-hx,0.04,-hz]]) {
+          rdP.push(v[0], v[1], rz + v[2]);
+          rdN.push(0, 1, 0);
+        }
+        // Rotated UVs so vertical yellow stripe runs along X
+        rdU.push(0,0, 0,12, 1,12, 0,0, 1,12, 1,0);
+      }
+      const roads = createMesh(rdP, rdN, rdU);
+
+      return { sidewalks, roads };
+    }
+    const staticWorld = buildStaticWorld();
+
+    // ==================== GROUND / RAMP HEIGHT ====================
+    function getGroundHeight(x, z) {
+      let h = 0;
+      for (const r of ramps) {
+        const dx = x - r.x;
+        const dz = z - r.z;
+        const c = Math.cos(-r.yaw), s = Math.sin(-r.yaw);
+        const lx = dx * c + dz * s;
+        const lz = -dx * s + dz * c;
+        if (Math.abs(lx) <= r.w / 2 && Math.abs(lz) <= r.l / 2) {
+          const t = (lz + r.l / 2) / r.l; // 0..1 rising along +localZ
+          h = Math.max(h, t * r.h);
+        }
+      }
+      return h;
+    }
+
+    // ==================== ENTITIES ====================
+    const WEAPONS = [
+      { name: 'ПИСТОЛЕТ', rate: 0.24, dmg: 32, spread: 0.025, pellets: 1, range: 60, color: [1, 0.92, 0.45, 1] },
+      { name: 'ДРОБОВИК', rate: 0.68, dmg: 26, spread: 0.14, pellets: 5, range: 26, color: [1, 0.56, 0.22, 1] },
+      { name: 'АВТОМАТ', rate: 0.10, dmg: 22, spread: 0.055, pellets: 1, range: 66, color: [0.35, 0.96, 1, 1] }
+    ];
+
+    const player = {
+      x: 12, y: 0, z: 24,
+      vy: 0,
+      yaw: Math.PI, // looking toward -X / park
+      hp: 100,
+      maxHp: 100,
+      armor: 60,
+      money: 0,
+      kills: 0,
+      wanted: 0,
+      wantedTimer: 0,
+      weapon: 0,
+      fireCd: 0,
+      inCar: null,
+      walkPhase: 0,
+      dead: false,
+      radius: 0.55
+    };
+
+    let camYaw = 0; // offset from player/car or absolute camera yaw
+    let camPitch = 0.28;
+    let screenShake = 0;
+
+    // Vehicles
+    const cars = [];
+    function spawnCar(opts) {
+      const car = {
+        id: Math.random(),
+        name: opts.name,
+        x: opts.x, y: 0, z: opts.z,
+        vy: 0,
+        yaw: opts.yaw || 0,
+        speed: 0,
+        steer: 0,
+        hp: opts.hp || 100,
+        maxHp: opts.hp || 100,
+        color: opts.color,
+        accent: opts.accent || [0.1, 0.1, 0.12, 1],
+        maxSpeed: opts.maxSpeed || 28,
+        accel: opts.accel || 22,
+        w: opts.w || 2.1,
+        l: opts.l || 4.6,
+        h: opts.h || 1.15,
+        kind: opts.kind || 'sport', // sport | muscle | taxi | police
+        ai: opts.ai || null, // null | 'traffic' | 'police'
+        roadAxis: opts.roadAxis || 'z',
+        roadDir: opts.roadDir || 1,
+        burned: false,
+        wheelSpin: 0
+      };
+      cars.push(car);
+      return car;
+    }
+
+    // Player signature car right nearby!
+    const playerZentorno = spawnCar({
+      name: 'SHADOW ZENTORNO', x: 6, z: 24, yaw: -Math.PI / 2,
+      color: [0.11, 0.10, 0.14, 1], accent: [0.95, 0.16, 0.24, 1],
+      maxSpeed: 38, accel: 30, kind: 'sport', hp: 140
+    });
+
+    // Vice City style parked rides
+    spawnCar({ name: 'VICE CHEETAH', x: 24, z: 12, yaw: 0, color: [1, 0.30, 0.62, 1], accent: [1, 0.9, 0.4, 1], maxSpeed: 34, accel: 26, kind: 'sport' });
+    spawnCar({ name: 'OCEAN GT', x: 72, z: 36, yaw: 0, color: [0.18, 0.85, 0.95, 1], accent: [0.95, 0.95, 1, 1], maxSpeed: 32, accel: 24, kind: 'muscle' });
+    spawnCar({ name: 'GOLD SABRE', x: -24, z: -32, yaw: Math.PI, color: [0.96, 0.72, 0.18, 1], accent: [0.12, 0.1, 0.1, 1], maxSpeed: 30, accel: 22, kind: 'muscle' });
+
+    // Cruising AI Traffic
+    const trafficDefs = [
+      { x: -24 + 3.2, z: -40, yaw: 0, roadAxis: 'z', roadDir: 1, color: [0.98, 0.82, 0.2, 1], name: 'TAXI', kind: 'taxi' },
+      { x: -24 - 3.2, z: 50, yaw: Math.PI, roadAxis: 'z', roadDir: -1, color: [0.92, 0.92, 0.96, 1], name: 'ADMIRAL', kind: 'taxi' },
+      { x: 24 + 3.2, z: -15, yaw: 0, roadAxis: 'z', roadDir: 1, color: [0.22, 0.72, 0.88, 1], name: 'SENTINEL', kind: 'muscle' },
+      { x: -45, z: -24 + 3.2, yaw: Math.PI / 2, roadAxis: 'x', roadDir: 1, color: [0.92, 0.38, 0.28, 1], name: 'INFERNUS', kind: 'sport' },
+      { x: 40, z: 24 - 3.2, yaw: -Math.PI / 2, roadAxis: 'x', roadDir: -1, color: [0.46, 0.92, 0.56, 1], name: 'BANSHEE', kind: 'muscle' },
+      { x: -72 + 3.2, z: 10, yaw: 0, roadAxis: 'z', roadDir: 1, color: [0.96, 0.55, 0.74, 1], name: 'TAXI', kind: 'taxi' }
+    ];
+    for (const td of trafficDefs) {
+      spawnCar({ ...td, ai: 'traffic', maxSpeed: 13, accel: 12 });
+    }
+
+    // NPCs (citizens, gangsters, cops)
+    const npcs = [];
+    const npcShirtColors = [
+      [0.24, 0.82, 0.94, 1],
+      [1, 0.44, 0.74, 1],
+      [1, 0.84, 0.32, 1],
+      [0.95, 0.95, 0.98, 1],
+      [0.45, 0.92, 0.55, 1]
+    ];
+
+    function spawnNpc(kind, x, z) {
+      const shirt = kind === 'cop' ? [0.16, 0.28, 0.62, 1]
+        : kind === 'gang' ? [0.88, 0.16, 0.22, 1]
+        : npcShirtColors[Math.floor(Math.random() * npcShirtColors.length)];
+      npcs.push({
+        kind, // 'civ' | 'gang' | 'cop'
+        x, y: 0, z,
+        yaw: Math.random() * Math.PI * 2,
+        hp: kind === 'cop' ? 85 : kind === 'gang' ? 75 : 48,
+        maxHp: kind === 'cop' ? 85 : kind === 'gang' ? 75 : 48,
+        shirt,
+        pants: kind === 'cop' ? [0.08, 0.1, 0.18, 1] : [0.18, 0.2, 0.28, 1],
+        walkPhase: Math.random() * 6,
+        turnTimer: 1 + Math.random() * 3,
+        fireCd: 0.7 + Math.random() * 0.8,
+        hostile: kind === 'gang' || kind === 'cop',
+        dead: false,
+        deathTimer: 0
+      });
+    }
+
+    function seedPopulation() {
+      // Civilians strolling plaza & beachfront & sidewalks
+      for (let i = 0; i < 18; i++) {
+        const spot = Math.random() < 0.35
+          ? [(Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24] // plaza
+          : [ROAD_LINES[Math.floor(Math.random() * ROAD_LINES.length)] + (Math.random() > 0.5 ? 9.5 : -9.5), (Math.random() - 0.5) * 140];
+        spawnNpc('civ', spot[0], spot[1]);
+      }
+      // Gangsters near west/south blocks
+      for (const [gx, gz] of [[-24, 58], [-15, 24], [-34, 15], [34, -14], [15, -34], [-14, -56]]) {
+        spawnNpc('gang', gx, gz);
+      }
+    }
+    seedPopulation();
+
+    // Pickups (Cash, Medkits, Armor)
+    const pickups = [
+      { kind: 'cash', x: 0, z: 9, val: 250, taken: 0 },
+      { kind: 'cash', x: 84, z: 18, val: 350, taken: 0 },
+      { kind: 'hp', x: -12, z: -12, val: 50, taken: 0 },
+      { kind: 'armor', x: 12, z: -12, val: 60, taken: 0 },
+      { kind: 'cash', x: -24, z: 62, val: 400, taken: 0 },
+      { kind: 'hp', x: 72, z: -24, val: 50, taken: 0 }
+    ];
+
+    // Tracers & Particles
+    const tracers = [];
+    const particles = [];
+
+    function spawnParticles(x, y, z, color, count, speed = 8, life = 0.55) {
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x, y, z,
+          vx: (Math.random() - 0.5) * speed * 2,
+          vy: (0.25 + Math.random() * 0.9) * speed,
+          vz: (Math.random() - 0.5) * speed * 2,
+          size: 0.16 + Math.random() * 0.28,
+          color,
+          life,
+          maxLife: life
+        });
+      }
+    }
+
+    function addTracer(x1, y1, z1, x2, y2, z2, color) {
+      tracers.push({ x1, y1, z1, x2, y2, z2, color, life: 0.09 });
+    }
+
+    // ==================== COLLISION HELPERS ====================
+    function resolveCircleWorld(ent, radius) {
+      // Keep on island (ocean at x > 116)
+      if (ent.x < WORLD_MIN) ent.x = WORLD_MIN;
+      if (ent.x > 112) ent.x = 112;
+      if (ent.z < -WORLD_MAX_Z) ent.z = -WORLD_MAX_Z;
+      if (ent.z > WORLD_MAX_Z) ent.z = WORLD_MAX_Z;
+
+      let hit = false;
+      for (const b of colliders) {
+        if (ent.y > b.maxY) continue;
+        const cx = Math.max(b.minX, Math.min(ent.x, b.maxX));
+        const cz = Math.max(b.minZ, Math.min(ent.z, b.maxZ));
+        const dx = ent.x - cx;
+        const dz = ent.z - cz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < radius * radius) {
+          hit = true;
+          const d = Math.sqrt(d2);
+          if (d > 0.0001) {
+            const push = radius - d;
+            ent.x += (dx / d) * push;
+            ent.z += (dz / d) * push;
+          } else {
+            ent.x += radius;
+          }
+        }
+      }
+      return hit;
+    }
+
+    // ==================== UI / INPUT ====================
+    const hud = document.getElementById('hud');
+    const toastEl = document.getElementById('toast');
+    const crosshair = document.getElementById('crosshair');
+    const btnEnterCar = document.getElementById('btnEnterCar');
+    let toastTimer = 0;
+
+    function showToast(msg, dur = 1.8) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      toastTimer = dur;
+    }
+
+    const keys = {};
+    const touchState = {
+      joyX: 0, joyY: 0,
+      fire: false, jump: false,
+      left: false, right: false, gas: false, brake: false
+    };
+
+    window.addEventListener('keydown', e => {
+      keys[e.code] = true;
+      if (!gameStarted) return;
+      if (e.code === 'KeyF' || e.code === 'KeyE') toggleCar();
+      if (e.code === 'Digit1') selectWeapon(0);
+      if (e.code === 'Digit2') selectWeapon(1);
+      if (e.code === 'Digit3') selectWeapon(2);
+      if (e.code === 'KeyR') respawnNearCar();
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+    });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    // Camera drag on canvas (works for BOTH iPhone touch and PC mouse!)
+    let dragId = null, lastDragX = 0, lastDragY = 0;
+    canvas.addEventListener('pointerdown', e => {
+      if (!gameStarted) return;
+      initAudio();
+      dragId = e.pointerId;
+      lastDragX = e.clientX;
+      lastDragY = e.clientY;
+    });
+    window.addEventListener('pointermove', e => {
+      if (e.pointerId !== dragId) return;
+      const dx = e.clientX - lastDragX;
+      const dy = e.clientY - lastDragY;
+      lastDragX = e.clientX;
+      lastDragY = e.clientY;
+      camYaw -= dx * 0.0065;
+      camPitch = Math.max(0.08, Math.min(0.68, camPitch + dy * 0.0045));
+    });
+    window.addEventListener('pointerup', e => { if (e.pointerId === dragId) dragId = null; });
+    window.addEventListener('pointercancel', e => { if (e.pointerId === dragId) dragId = null; });
+
+    // Virtual Joystick
+    const footLeft = document.getElementById('footLeft');
+    const joyKnob = document.getElementById('joyKnob');
+    let joyId = null, joyCX = 0, joyCY = 0;
+    footLeft.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      initAudio();
+      const r = footLeft.getBoundingClientRect();
+      joyCX = r.left + r.width / 2;
+      joyCY = r.top + r.height / 2;
+      joyId = e.pointerId;
+      footLeft.setPointerCapture(e.pointerId);
+      updateJoy(e.clientX, e.clientY);
+    });
+    footLeft.addEventListener('pointermove', e => {
+      if (e.pointerId !== joyId) return;
+      updateJoy(e.clientX, e.clientY);
+    });
+    const endJoy = e => {
+      if (e.pointerId !== joyId) return;
+      joyId = null;
+      touchState.joyX = 0;
+      touchState.joyY = 0;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+    };
+    footLeft.addEventListener('pointerup', endJoy);
+    footLeft.addEventListener('pointercancel', endJoy);
+
+    function updateJoy(x, y) {
+      const maxR = 40;
+      let dx = x - joyCX, dy = y - joyCY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      touchState.joyX = dx / maxR;
+      touchState.joyY = dy / maxR;
+    }
+
+    function bindHold(id, prop) {
+      const el = document.getElementById(id);
+      const on = e => { e.preventDefault(); e.stopPropagation(); initAudio(); touchState[prop] = true; el.classList.add('pressed'); };
+      const off = e => { e.preventDefault(); touchState[prop] = false; el.classList.remove('pressed'); };
+      el.addEventListener('pointerdown', on);
+      el.addEventListener('pointerup', off);
+      el.addEventListener('pointercancel', off);
+      el.addEventListener('pointerleave', off);
+    }
+
+    bindHold('btnFire', 'fire');
+    bindHold('btnDriveFire', 'fire');
+    bindHold('btnJump', 'jump');
+    bindHold('btnLeft', 'left');
+    bindHold('btnRight', 'right');
+    bindHold('btnGas', 'gas');
+    bindHold('btnBrake', 'brake');
+
+    document.getElementById('btnWeapon').addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation(); initAudio();
+      selectWeapon((player.weapon + 1) % WEAPONS.length);
+    });
+    document.getElementById('btnEnterCar').addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation(); initAudio();
+      toggleCar();
+    });
+    document.getElementById('btnExitCar').addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation(); initAudio();
+      toggleCar();
+    });
+
+    document.getElementById('btnAudio').addEventListener('click', () => {
+      soundOn = !soundOn;
+      document.getElementById('btnAudio').textContent = soundOn ? '🔊' : '🔇';
+    });
+
+    document.getElementById('btnRespawn').addEventListener('click', () => {
+      respawnNearCar();
+    });
+
+    function selectWeapon(idx) {
+      player.weapon = idx;
+      document.getElementById('weaponName').textContent = WEAPONS[idx].name;
+      showToast(WEAPONS[idx].name, 1.0);
+    }
+
+    function respawnNearCar() {
+      if (player.inCar) {
+        player.inCar.y = 0.5;
+        player.inCar.vy = 0;
+        player.inCar.speed = 0;
+        player.inCar.hp = player.inCar.maxHp;
+        player.inCar.burned = false;
+        showToast('Авто починено!', 1.2);
+      } else {
+        playerZentorno.x = player.x + 3.2;
+        playerZentorno.z = player.z;
+        playerZentorno.y = 0.4;
+        playerZentorno.hp = playerZentorno.maxHp;
+        playerZentorno.burned = false;
+        playerZentorno.speed = 0;
+        showToast('Shadow Zentorno подан!', 1.4);
+      }
+    }
+
+    function findNearestCar(maxDist = 5.0) {
+      let best = null, bd = maxDist;
+      for (const c of cars) {
+        if (c.burned) continue;
+        const d = Math.hypot(c.x - player.x, c.z - player.z);
+        if (d < bd) { bd = d; best = c; }
+      }
+      return best;
+    }
+
+    function toggleCar() {
+      if (player.dead) return;
+      if (player.inCar) {
+        const c = player.inCar;
+        player.x = c.x - Math.cos(c.yaw) * 2.5;
+        player.z = c.z + Math.sin(c.yaw) * 2.5;
+        player.y = 0;
+        player.yaw = c.yaw;
+        player.inCar = null;
+        hud.classList.remove('in-car');
+        document.getElementById('vehicleHud').classList.remove('visible');
+        sfxDoor();
+      } else {
+        const near = findNearestCar(5.2);
+        if (!near) return;
+        near.ai = null;
+        player.inCar = near;
+        camYaw = near.yaw;
+        hud.classList.add('in-car');
+        document.getElementById('vehicleHud').classList.add('visible');
+        document.getElementById('vehName').textContent = near.name;
+        showToast(near.name, 1.3);
+        sfxDoor();
+        if (near.kind === 'police') raiseWanted(1);
+      }
+    }
+
+    // ==================== COMBAT & WANTED ====================
+    function raiseWanted(minStars) {
+      player.wanted = Math.min(5, Math.max(player.wanted + (player.wanted < minStars ? 1 : 0.45), minStars));
+      player.wantedTimer = 24;
+    }
+
+    function hurtPlayer(dmg) {
+      if (player.dead) return;
+      let rem = dmg;
+      if (player.armor > 0) {
+        const absorbed = Math.min(player.armor, rem * 0.65);
+        player.armor -= absorbed;
+        rem -= absorbed;
+      }
+      player.hp = Math.max(0, player.hp - rem);
+      const hf = document.getElementById('hurtFlash');
+      hf.style.opacity = '0.85';
+      setTimeout(() => hf.style.opacity = '0', 140);
+      screenShake = Math.max(screenShake, 0.25);
+
+      if (player.hp <= 0) {
+        player.dead = true;
+        if (player.inCar) toggleCar();
+        const fee = Math.min(player.money, 250);
+        player.money -= fee;
+        document.getElementById('wastedStats').textContent = `Убито врагов: ${player.kills}. Лечение стоило $${fee}.`;
+        document.getElementById('wastedOverlay').classList.remove('hidden');
+      }
+    }
+
+    function killNpc(n, byPlayer = true) {
+      if (n.dead) return;
+      n.dead = true;
+      n.deathTimer = 7;
+      spawnParticles(n.x, 1.1, n.z, [0.95, 0.2, 0.22, 1], 10, 5, 0.5);
+      if (byPlayer) {
+        player.kills++;
+        const reward = n.kind === 'cop' ? 120 : n.kind === 'gang' ? 100 : 40;
+        player.money += reward;
+        sfxCash();
+        raiseWanted(n.kind === 'cop' ? 2 : 1);
+      }
+    }
+
+    function explodeCar(c) {
+      if (c.burned) return;
+      c.burned = true;
+      c.hp = 0;
+      c.speed = 0;
+      sfxExplosion();
+      screenShake = 0.65;
+      spawnParticles(c.x, c.y + 1.2, c.z, [1, 0.55, 0.12, 1], 28, 13, 0.9);
+      spawnParticles(c.x, c.y + 1.6, c.z, [0.22, 0.2, 0.22, 1], 14, 7, 1.2);
+      // Area damage
+      for (const n of npcs) {
+        if (!n.dead && Math.hypot(n.x - c.x, n.z - c.z) < 9.5) killNpc(n, true);
+      }
+      if (player.inCar === c) {
+        toggleCar();
+        hurtPlayer(48);
+      } else if (Math.hypot(player.x - c.x, player.z - c.z) < 9) {
+        hurtPlayer(38);
+      }
+      raiseWanted(2);
+    }
+
+    function findAimTarget(ox, oz, dirX, dirZ, maxRange) {
+      let best = null, bestScore = 999;
+      for (const n of npcs) {
+        if (n.dead) continue;
+        const dx = n.x - ox, dz = n.z - oz;
+        const dist = Math.hypot(dx, dz);
+        if (dist > maxRange || dist < 0.8) continue;
+        const dot = (dx * dirX + dz * dirZ) / dist;
+        if (dot > 0.72) {
+          const score = dist * (1.2 - dot);
+          if (score < bestScore) { bestScore = score; best = n; }
+        }
+      }
+      return best;
+    }
+
+    function fireWeapon() {
+      const w = WEAPONS[player.weapon];
+      if (player.fireCd > 0) return;
+      player.fireCd = w.rate;
+      sfxShot(player.weapon);
+      screenShake = Math.max(screenShake, player.weapon === 1 ? 0.22 : 0.08);
+
+      const ox = player.inCar ? player.inCar.x : player.x;
+      const oy = player.inCar ? player.inCar.y + 1.35 : player.y + 1.45;
+      const oz = player.inCar ? player.inCar.z : player.z;
+      const baseYaw = player.inCar ? camYaw : camYaw;
+      const dirX = Math.sin(baseYaw), dirZ = Math.cos(baseYaw);
+
+      const autoTarget = findAimTarget(ox, oz, dirX, dirZ, w.range);
+      if (autoTarget && !player.inCar) {
+        player.yaw = Math.atan2(autoTarget.x - ox, autoTarget.z - oz);
+      }
+
+      for (let p = 0; p < w.pellets; p++) {
+        let tx = ox + dirX * w.range;
+        let tz = oz + dirZ * w.range;
+        let ty = oy - 0.1;
+
+        const spread = (Math.random() - 0.5) * w.spread;
+        let fx = Math.sin(baseYaw + spread), fz = Math.cos(baseYaw + spread);
+        if (autoTarget) {
+          const dx = autoTarget.x - ox, dz = autoTarget.z - oz;
+          const d = Math.hypot(dx, dz) || 1;
+          fx = dx / d + (Math.random() - 0.5) * w.spread * 0.6;
+          fz = dz / d + (Math.random() - 0.5) * w.spread * 0.6;
+        }
+
+        // Check hit NPCs (closest along ray)
+        let hitNpc = null, hitCar = null, bestT = w.range;
+        for (const n of npcs) {
+          if (n.dead) continue;
+          const dx = n.x - ox, dz = n.z - oz;
+          const proj = dx * fx + dz * fz;
+          if (proj < 0.5 || proj > bestT) continue;
+          const perp = Math.abs(dx * fz - dz * fx);
+          if (perp < 0.85) { bestT = proj; hitNpc = n; hitCar = null; }
+        }
+        // Check hit cars
+        for (const c of cars) {
+          if (c === player.inCar) continue;
+          const dx = c.x - ox, dz = c.z - oz;
+          const proj = dx * fx + dz * fz;
+          if (proj < 0.8 || proj > bestT) continue;
+          const perp = Math.abs(dx * fz - dz * fx);
+          if (perp < 1.6) { bestT = proj; hitCar = c; hitNpc = null; }
+        }
+
+        tx = ox + fx * bestT;
+        tz = oz + fz * bestT;
+        addTracer(ox + fx * 0.9, oy, oz + fz * 0.9, tx, ty, tz, w.color);
+
+        if (hitNpc) {
+          hitNpc.hp -= w.dmg;
+          spawnParticles(hitNpc.x, 1.1, hitNpc.z, [1, 0.25, 0.25, 1], 4, 4, 0.3);
+          if (hitNpc.kind === 'civ' || hitNpc.kind === 'gang') hitNpc.hostile = true;
+          if (hitNpc.hp <= 0) killNpc(hitNpc, true);
+        } else if (hitCar) {
+          hitCar.hp -= w.dmg * 0.55;
+          spawnParticles(tx, oy, tz, [1, 0.82, 0.3, 1], 4, 6, 0.28);
+          if (hitCar.hp <= 0) explodeCar(hitCar);
+        }
+      }
+      // Firing openly attracts attention nearby
+      if (player.wanted < 1) {
+        for (const n of npcs) {
+          if (n.kind === 'cop' && Math.hypot(n.x - ox, n.z - oz) < 35) raiseWanted(1);
+        }
+      }
+    }
+
+    // ==================== GAME LOOP ====================
+    let gameStarted = false;
+    let lastTime = 0;
+    let simTime = 0;
+    let policeSpawnTimer = 0;
+
+    document.getElementById('btnStart').addEventListener('click', () => {
+      initAudio();
+      gameStarted = true;
+      document.getElementById('startOverlay').classList.add('hidden');
+      hud.classList.add('visible');
+      camYaw = player.yaw;
+      showToast('Добро пожаловать в Shadow Bay!', 2.2);
+    });
+
+    document.getElementById('btnRetry').addEventListener('click', () => {
+      player.dead = false;
+      player.hp = player.maxHp;
+      player.armor = 60;
+      player.wanted = 0;
+      player.x = 12; player.z = 24; player.y = 0;
+      playerZentorno.x = 6; playerZentorno.z = 24; playerZentorno.hp = playerZentorno.maxHp; playerZentorno.burned = false;
+      document.getElementById('wastedOverlay').classList.add('hidden');
+      showToast('Ты снова в деле!', 1.5);
+    });
+
+    function updateSimulation(dt) {
+      simTime += dt;
+      if (toastTimer > 0) {
+        toastTimer -= dt;
+        if (toastTimer <= 0) toastEl.classList.remove('show');
+      }
+      screenShake = Math.max(0, screenShake - dt * 1.8);
+      if (player.fireCd > 0) player.fireCd -= dt;
+
+      // Keyboard camera rotation
+      if (keys['KeyQ']) camYaw += 1.9 * dt;
+      if (keys['KeyE']) camYaw -= 1.9 * dt;
+
+      // Wanted level decay & police spawning
+      const stars = Math.floor(player.wanted);
+      if (stars > 0) {
+        player.wantedTimer -= dt;
+        if (player.wantedTimer <= 0) {
+          player.wanted = Math.max(0, player.wanted - 1);
+          player.wantedTimer = 18;
+        }
+        policeSpawnTimer -= dt;
+        const copsAlive = npcs.filter(n => !n.dead && n.kind === 'cop').length;
+        const copCarsAlive = cars.filter(c => !c.burned && c.kind === 'police' && c.ai === 'police').length;
+        if (policeSpawnTimer <= 0) {
+          policeSpawnTimer = Math.max(3.5, 9 - stars * 1.1);
+          if (copsAlive < 2 + stars * 2) {
+            const ang = Math.random() * Math.PI * 2;
+            const sx = Math.max(-90, Math.min(95, player.x + Math.sin(ang) * 42));
+            const sz = Math.max(-90, Math.min(90, player.z + Math.cos(ang) * 42));
+            spawnNpc('cop', sx, sz);
+          }
+          if (stars >= 2 && copCarsAlive < Math.min(3, stars - 1)) {
+            const rX = ROAD_LINES[Math.floor(Math.random() * ROAD_LINES.length)];
+            spawnCar({
+              name: 'POLICE', x: rX, z: player.z > 0 ? -78 : 78, yaw: 0,
+              color: [0.1, 0.1, 0.14, 1], accent: [0.95, 0.96, 1, 1],
+              kind: 'police', ai: 'police', maxSpeed: 22 + stars * 1.8, accel: 20
+            });
+          }
+        }
+      }
+
+      // Player update
+      if (!player.dead) {
+        const wantFire = touchState.fire || keys['Space'];
+        if (!player.inCar) {
+          let ix = touchState.joyX;
+          let iy = touchState.joyY;
+          if (keys['KeyW'] || keys['ArrowUp']) iy -= 1;
+          if (keys['KeyS'] || keys['ArrowDown']) iy += 1;
+          if (keys['KeyA'] || keys['ArrowLeft']) ix -= 1;
+          if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+          const mag = Math.hypot(ix, iy);
+          if (mag > 1) { ix /= mag; iy /= mag; }
+
+          const moveSpeed = (keys['ShiftLeft'] ? 12.5 : 8.8);
+          if (mag > 0.08) {
+            // Camera basis: forward = (sin camYaw, cos camYaw), right = (-cos camYaw, sin camYaw)
+            const fwdX = Math.sin(camYaw), fwdZ = Math.cos(camYaw);
+            const rgtX = -Math.cos(camYaw), rgtZ = Math.sin(camYaw);
+            const mx = fwdX * (-iy) + rgtX * ix;
+            const mz = fwdZ * (-iy) + rgtZ * ix;
+            player.x += mx * moveSpeed * dt;
+            player.z += mz * moveSpeed * dt;
+            player.yaw = Math.atan2(mx, mz);
+            player.walkPhase += dt * moveSpeed * 1.65;
+          }
+
+          const gH = getGroundHeight(player.x, player.z);
+          if ((touchState.jump || keys['KeyC'] || keys['KeyV']) && player.y <= gH + 0.05) {
+            player.vy = 8.4;
+          }
+          player.vy -= 21 * dt;
+          player.y += player.vy * dt;
+          if (player.y < gH) { player.y = gH; player.vy = 0; }
+
+          resolveCircleWorld(player, player.radius);
+          if (wantFire) fireWeapon();
+
+          // Aim lock indicator
+          const target = findAimTarget(player.x, player.z, Math.sin(camYaw), Math.cos(camYaw), WEAPONS[player.weapon].range);
+          crosshair.classList.toggle('locked', !!target);
+          crosshair.style.display = 'block';
+
+          // Contextual enter car button
+          btnEnterCar.classList.toggle('available', !!findNearestCar(5.2));
+          updateContinuousAudio(-1, stars > 0, simTime);
+        } else {
+          // Driving player car
+          const c = player.inCar;
+          let thr = 0, str = 0;
+          if (touchState.gas || keys['KeyW'] || keys['ArrowUp']) thr += 1;
+          if (touchState.brake || keys['KeyS'] || keys['ArrowDown']) thr -= 1;
+          if (touchState.left || keys['KeyA'] || keys['ArrowLeft']) str += 1;
+          if (touchState.right || keys['KeyD'] || keys['ArrowRight']) str -= 1;
+
+          if (thr > 0) c.speed += c.accel * thr * dt;
+          else if (thr < 0) c.speed += (c.speed > 1 ? 34 : 16) * thr * dt;
+          else c.speed *= Math.pow(0.28, dt);
+
+          const handbrake = keys['Space'] && !touchState.fire;
+          if (handbrake) c.speed *= Math.pow(0.08, dt);
+          c.speed = Math.max(-14, Math.min(c.maxSpeed, c.speed));
+
+          const steerRate = (handbrake ? 2.8 : 2.1) * (Math.min(Math.abs(c.speed), 14) / 14) * (c.speed >= 0 ? 1 : -1);
+          c.yaw += str * steerRate * dt;
+          if (Math.abs(c.speed) > 1.5 && str !== 0) {
+            camYaw += (c.yaw - camYaw) * Math.min(1, dt * 4.2);
+          } else if (c.speed > 3 && dragId === null) {
+            camYaw += (c.yaw - camYaw) * Math.min(1, dt * 2.2);
+          }
+
+          if (touchState.fire) fireWeapon();
+          crosshair.style.display = touchState.fire ? 'block' : 'none';
+
+          document.getElementById('vehSpeed').textContent = `${Math.round(Math.abs(c.speed) * 4.2)} км/ч`;
+          document.getElementById('vehHpFill').style.width = `${Math.max(0, c.hp / c.maxHp) * 100}%`;
+          updateContinuousAudio(Math.abs(c.speed) / c.maxSpeed, stars > 0, simTime);
+        }
+      }
+
+      // Update all cars
+      for (const c of cars) {
+        if (c.burned) continue;
+
+        if (c.ai === 'traffic') {
+          c.speed = 11.5;
+          if (c.roadAxis === 'z') {
+            c.yaw = c.roadDir > 0 ? 0 : Math.PI;
+            if (c.z > 84) c.roadDir = -1;
+            if (c.z < -84) c.roadDir = 1;
+          } else {
+            c.yaw = c.roadDir > 0 ? Math.PI / 2 : -Math.PI / 2;
+            if (c.x > 76) c.roadDir = -1;
+            if (c.x < -76) c.roadDir = 1;
+          }
+        } else if (c.ai === 'police') {
+          const tx = player.inCar ? player.inCar.x : player.x;
+          const tz = player.inCar ? player.inCar.z : player.z;
+          const dx = tx - c.x, dz = tz - c.z;
+          const dist = Math.hypot(dx, dz);
+          if (stars > 0 && dist > 9) {
+            const desired = Math.atan2(dx, dz);
+            let diff = desired - c.yaw;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            c.yaw += Math.max(-2.2 * dt, Math.min(2.2 * dt, diff));
+            c.speed = Math.min(c.maxSpeed, c.speed + c.accel * dt);
+          } else {
+            c.speed *= Math.pow(0.15, dt);
+          }
+        } else if (c !== player.inCar) {
+          c.speed *= Math.pow(0.12, dt);
+        }
+
+        const nx = c.x + Math.sin(c.yaw) * c.speed * dt;
+        const nz = c.z + Math.cos(c.yaw) * c.speed * dt;
+        c.x = nx; c.z = nz;
+        c.wheelSpin += c.speed * dt * 1.6;
+
+        // Ramp jump physics!
+        const gH = getGroundHeight(c.x, c.z);
+        if (c.y <= gH + 0.12 && c.vy <= 0) {
+          if (gH > c.y + 0.02 && Math.abs(c.speed) > 10) {
+            c.vy = Math.abs(c.speed) * 0.36; // launch!
+          } else {
+            c.y = gH; c.vy = 0;
+          }
+        } else {
+          c.vy -= 18 * dt;
+          c.y += c.vy * dt;
+          if (c.y < gH) {
+            if (c.vy < -8) screenShake = Math.max(screenShake, 0.25);
+            c.y = gH; c.vy = 0;
+          }
+        }
+
+        if (resolveCircleWorld(c, 1.85)) {
+          if (Math.abs(c.speed) > 14) {
+            c.hp -= Math.abs(c.speed) * 0.35;
+            spawnParticles(c.x, c.y + 0.8, c.z, [1, 0.85, 0.3, 1], 4, 6, 0.25);
+            if (c === player.inCar) screenShake = Math.max(screenShake, 0.2);
+            if (c.hp <= 0) explodeCar(c);
+          }
+          c.speed *= -0.35;
+        }
+
+        // Roadkill / ram NPCs
+        if (Math.abs(c.speed) > 6.5) {
+          for (const n of npcs) {
+            if (n.dead) continue;
+            if (Math.hypot(n.x - c.x, n.z - c.z) < 2.2) {
+              killNpc(n, c === player.inCar);
+              if (c === player.inCar) screenShake = Math.max(screenShake, 0.18);
+            }
+          }
+        }
+        // Smoke if heavily damaged
+        if (c.hp < c.maxHp * 0.4 && Math.random() < dt * 8) {
+          spawnParticles(c.x + Math.sin(c.yaw) * 1.4, c.y + 1.1, c.z + Math.cos(c.yaw) * 1.4, [0.22, 0.22, 0.25, 0.8], 1, 1.8, 0.65);
+        }
+      }
+
+      // Simple car-vs-car separation
+      for (let i = 0; i < cars.length; i++) {
+        for (let j = i + 1; j < cars.length; j++) {
+          const a = cars[i], b = cars[j];
+          const dx = b.x - a.x, dz = b.z - a.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 3.4 && d > 0.01) {
+            const push = (3.4 - d) * 0.5;
+            a.x -= (dx / d) * push; a.z -= (dz / d) * push;
+            b.x += (dx / d) * push; b.z += (dz / d) * push;
+            a.speed *= 0.6; b.speed *= 0.6;
+          }
+        }
+      }
+
+      // Update NPCs
+      const px = player.inCar ? player.inCar.x : player.x;
+      const pz = player.inCar ? player.inCar.z : player.z;
+      for (let i = npcs.length - 1; i >= 0; i--) {
+        const n = npcs[i];
+        if (n.dead) {
+          n.deathTimer -= dt;
+          if (n.deathTimer <= 0) {
+            const oldKind = n.kind;
+            npcs.splice(i, 1);
+            if (oldKind === 'civ') spawnNpc('civ', ROAD_LINES[Math.floor(Math.random() * 4)] + 9.5, (Math.random() - 0.5) * 130);
+          }
+          continue;
+        }
+        const dx = px - n.x, dz = pz - n.z;
+        const dist = Math.hypot(dx, dz);
+
+        if ((n.hostile || (n.kind === 'cop' && stars > 0)) && !player.dead && dist < 38) {
+          n.yaw = Math.atan2(dx, dz);
+          if (dist > 13) {
+            n.x += Math.sin(n.yaw) * 4.8 * dt;
+            n.z += Math.cos(n.yaw) * 4.8 * dt;
+            n.walkPhase += dt * 7;
+          }
+          n.fireCd -= dt;
+          if (n.fireCd <= 0 && dist < 29) {
+            n.fireCd = n.kind === 'cop' ? 1.15 : 1.45;
+            const spread = (Math.random() - 0.5) * 1.4;
+            addTracer(n.x, 1.35, n.z, px + spread, 1.15, pz + spread, [1, 0.72, 0.25, 1]);
+            if (Math.random() < (player.inCar ? 0.28 : 0.42)) {
+              if (player.inCar) player.inCar.hp -= 4;
+              else hurtPlayer(n.kind === 'cop' ? 7 : 6);
+            }
+          }
+        } else {
+          n.turnTimer -= dt;
+          if (n.turnTimer <= 0) {
+            n.turnTimer = 2 + Math.random() * 3.5;
+            n.yaw += (Math.random() - 0.5) * 2.1;
+          }
+          n.x += Math.sin(n.yaw) * 2.4 * dt;
+          n.z += Math.cos(n.yaw) * 2.4 * dt;
+          n.walkPhase += dt * 4.5;
+        }
+        resolveCircleWorld(n, 0.48);
+      }
+
+      // Pickups
+      for (const pk of pickups) {
+        if (pk.taken > 0) { pk.taken -= dt; continue; }
+        if (Math.hypot(pk.x - px, pk.z - pz) < 2.6) {
+          pk.taken = 25;
+          sfxCash();
+          if (pk.kind === 'cash') { player.money += pk.val; showToast(`+$${pk.val}`, 1.0); }
+          else if (pk.kind === 'hp') { player.hp = Math.min(player.maxHp, player.hp + pk.val); showToast(`+ЗДОРОВЬЕ`, 1.0); }
+          else { player.armor = Math.min(100, player.armor + pk.val); showToast(`+БРОНЯ`, 1.0); }
+        }
+      }
+
+      // Tracers & Particles
+      for (let i = tracers.length - 1; i >= 0; i--) {
+        tracers[i].life -= dt;
+        if (tracers[i].life <= 0) tracers.splice(i, 1);
+      }
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.z += pt.vz * dt;
+        pt.vy -= 14 * dt;
+        if (pt.y < 0.05) { pt.y = 0.05; pt.vy *= -0.35; }
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      // Update HUD
+      document.getElementById('moneyEl').textContent = `$${player.money}`;
+      document.getElementById('killsBadge').textContent = `☠ ${player.kills}`;
+      document.getElementById('hpBar').style.width = `${player.hp}%`;
+      document.getElementById('armorBar').style.width = `${player.armor}%`;
+      const starEls = document.querySelectorAll('#starsEl .star');
+      starEls.forEach((s, i) => {
+        s.classList.toggle('on', i < stars);
+        s.classList.toggle('flash', i < stars && stars >= 2);
+      });
+    }
+
+    // ==================== RENDERING ====================
+    function drawCarModel(c) {
+      // Shadow blob
+      drawGroundPatch(c.x, Math.max(0.05, getGroundHeight(c.x, c.z) + 0.04), c.z, c.w * 1.15, c.l * 1.1, [0, 0, 0, 0.36]);
+
+      const cy = c.y;
+      const bodyPitch = Math.max(-0.26, Math.min(0.26, -c.vy * 0.025));
+      const baseCol = c.burned ? [0.14, 0.13, 0.14, 1] : c.color;
+      // Lower chassis
+      drawBox(c.x, cy + 0.56, c.z, c.w, 0.62, c.l, baseCol, c.yaw, null, 0, bodyPitch);
+      // Accent racing stripe / side skirts
+      if (c.kind === 'sport') {
+        drawBox(c.x, cy + 0.57, c.z, c.w + 0.06, 0.22, c.l * 0.85, c.accent, c.yaw, null, 0.18, bodyPitch);
+        // Rear spoiler
+        const bx = c.x - Math.sin(c.yaw) * (c.l * 0.44);
+        const bz = c.z - Math.cos(c.yaw) * (c.l * 0.44);
+        drawBox(bx, cy + 1.12, bz, c.w * 0.96, 0.09, 0.45, c.accent, c.yaw, null, 0.12);
+      }
+      // Cabin
+      const cabZ = c.kind === 'sport' ? -0.35 : -0.15;
+      const cx = c.x + Math.sin(c.yaw) * cabZ;
+      const cz = c.z + Math.cos(c.yaw) * cabZ;
+      drawBox(cx, cy + 1.06, cz, c.w * 0.82, 0.46, c.l * 0.48, c.kind === 'police' ? [0.96, 0.96, 1, 1] : baseCol, c.yaw);
+      // Windshield tinted
+      drawBox(cx, cy + 1.06, cz, c.w * 0.84, 0.30, c.l * 0.42, [0.12, 0.2, 0.32, 0.92], c.yaw, null, 0.1);
+
+      // Headlights & Taillights
+      const hx = c.x + Math.sin(c.yaw) * (c.l * 0.505);
+      const hz = c.z + Math.cos(c.yaw) * (c.l * 0.505);
+      const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
+      drawBox(hx + rx * 0.68, cy + 0.6, hz + rz * 0.68, 0.42, 0.16, 0.08, [1, 0.95, 0.72, 1], c.yaw, null, 1);
+      drawBox(hx - rx * 0.68, cy + 0.6, hz - rz * 0.68, 0.42, 0.16, 0.08, [1, 0.95, 0.72, 1], c.yaw, null, 1);
+
+      const tx = c.x - Math.sin(c.yaw) * (c.l * 0.505);
+      const tz = c.z - Math.cos(c.yaw) * (c.l * 0.505);
+      drawBox(tx + rx * 0.68, cy + 0.64, tz + rz * 0.68, 0.48, 0.15, 0.08, [1, 0.15, 0.2, 1], c.yaw, null, 0.95);
+      drawBox(tx - rx * 0.68, cy + 0.64, tz - rz * 0.68, 0.48, 0.15, 0.08, [1, 0.15, 0.2, 1], c.yaw, null, 0.95);
+
+      // Police flashing lightbar
+      if (c.kind === 'police') {
+        const redOn = Math.sin(simTime * 14) > 0;
+        drawBox(cx + rx * 0.3, cy + 1.38, cz + rz * 0.3, 0.48, 0.16, 0.25, [1, 0.12, 0.2, 1], c.yaw, null, redOn ? 1 : 0.2);
+        drawBox(cx - rx * 0.3, cy + 1.38, cz - rz * 0.3, 0.48, 0.16, 0.25, [0.15, 0.55, 1, 1], c.yaw, null, redOn ? 0.2 : 1);
+      }
+      // Taxi top sign
+      if (c.kind === 'taxi' && c.color[0] > 0.9 && c.color[1] > 0.7) {
+        drawBox(cx, cy + 1.38, cz, 0.52, 0.16, 0.26, [1, 0.92, 0.4, 1], c.yaw, null, 0.7);
+      }
+
+      // 4 Wheels
+      for (const sx of [-0.95, 0.95]) {
+        for (const sz of [-1.35, 1.35]) {
+          const wx = c.x + Math.sin(c.yaw) * sz - Math.cos(c.yaw) * sx;
+          const wz = c.z + Math.cos(c.yaw) * sz + Math.sin(c.yaw) * sx;
+          drawBox(wx, cy + 0.34, wz, 0.34, 0.64, 0.64, [0.08, 0.08, 0.1, 1], c.yaw);
+        }
+      }
+    }
+
+    function drawHumanoid(x, y, z, yaw, shirt, pants, phase, isPlayer = false, dead = false) {
+      drawGroundPatch(x, 0.05, z, 0.9, 0.9, [0, 0, 0, 0.3]);
+      if (dead) {
+        drawBox(x, y + 0.2, z, 0.52, 0.32, 1.25, shirt, yaw);
+        return;
+      }
+      const swing = Math.sin(phase) * 0.28;
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      // Legs
+      drawBox(x + rx * 0.15 + Math.sin(yaw) * swing, y + 0.42, z + rz * 0.15 + Math.cos(yaw) * swing, 0.22, 0.76, 0.22, pants, yaw);
+      drawBox(x - rx * 0.15 - Math.sin(yaw) * swing, y + 0.42, z - rz * 0.15 - Math.cos(yaw) * swing, 0.22, 0.76, 0.22, pants, yaw);
+      // Torso
+      drawBox(x, y + 1.08, z, 0.54, 0.62, 0.30, shirt, yaw);
+      // Arms
+      drawBox(x + rx * 0.36 - Math.sin(yaw) * swing, y + 1.06, z + rz * 0.36 - Math.cos(yaw) * swing, 0.18, 0.54, 0.18, shirt, yaw);
+      drawBox(x - rx * 0.36 + Math.sin(yaw) * swing, y + 1.06, z - rz * 0.36 + Math.cos(yaw) * swing, 0.18, 0.54, 0.18, shirt, yaw);
+      // Head
+      drawBox(x, y + 1.58, z, 0.34, 0.34, 0.34, isPlayer ? [0.88, 0.72, 0.58, 1] : [0.92, 0.74, 0.6, 1], yaw);
+      if (isPlayer) {
+        // Dark shades & signature crimson stripe
+        drawBox(x + Math.sin(yaw) * 0.16, y + 1.6, z + Math.cos(yaw) * 0.16, 0.26, 0.08, 0.06, [0.05, 0.05, 0.08, 1], yaw);
+        drawBox(x, y + 1.76, z, 0.36, 0.09, 0.36, [0.12, 0.08, 0.14, 1], yaw);
+      }
+    }
+
+    function renderFrame() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.floor(window.innerWidth * dpr);
+      const h = Math.floor(window.innerHeight * dpr);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      gl.viewport(0, 0, w, h);
+
+      // Clear with Vice City sunset sky
+      gl.clearColor(0.84, 0.44, 0.64, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      // Camera target
+      const targetEnt = player.inCar || player;
+      const shakeX = (Math.random() - 0.5) * screenShake * 0.8;
+      const shakeY = (Math.random() - 0.5) * screenShake * 0.8;
+
+      const camDist = player.inCar ? 10.5 + Math.abs(player.inCar.speed) * 0.12 : 7.6;
+      const camH = (player.inCar ? 3.8 : 2.9) + Math.sin(camPitch) * camDist * 0.72;
+      const backX = Math.sin(camYaw) * camDist;
+      const backZ = Math.cos(camYaw) * camDist;
+
+      const eyeX = targetEnt.x - backX + shakeX;
+      const eyeY = targetEnt.y + camH + shakeY;
+      const eyeZ = targetEnt.z - backZ;
+
+      const lookX = targetEnt.x + Math.sin(camYaw) * 5;
+      const lookY = targetEnt.y + (player.inCar ? 1.4 : 1.75);
+      const lookZ = targetEnt.z + Math.cos(camYaw) * 5;
+
+      const fov = player.inCar ? 0.98 + Math.min(Math.abs(player.inCar.speed) * 0.008, 0.22) : 0.95;
+      const proj = mat4Perspective(fov, w / h, 0.4, 340);
+      const view = mat4LookAt(eyeX, eyeY, eyeZ, lookX, lookY, lookZ);
+      const vp = mat4Mul(proj, view);
+      gl.uniformMatrix4fv(loc.uVP, false, vp);
+
+      // 1. Ocean & Beach & Base City Ground
+      const wave = Math.sin(simTime * 1.4) * 0.15;
+      drawGroundPatch(188, -0.35 + wave, 0, 150, 320, [0.10, 0.58, 0.78, 1], null, 1, 0.18);
+      drawGroundPatch(96, -0.04, 0, 34, 240, [0.95, 0.84, 0.62, 1], texSand, 1);
+      drawGroundPatch(-20, -0.03, 0, 200, 240, [0.24, 0.24, 0.29, 1]);
+      // Center Palm Park Grass
+      drawGroundPatch(0, 0.03, 0, 34, 34, [0.46, 0.88, 0.54, 1], texGrass, 1);
+
+      // Fountain in Center Park
+      drawBox(0, 0.45, 0, 7.6, 0.9, 7.6, [0.85, 0.84, 0.88, 1]);
+      drawBox(0, 0.92, 0, 6.2, 0.12, 6.2, [0.18, 0.78, 0.96, 0.92], 0, null, 0.35);
+      drawBox(0, 1.5, 0, 1.6, 1.8, 1.6, [0.92, 0.88, 0.94, 1]);
+
+      // 2. Batched Roads & Sidewalks
+      bindMesh(staticWorld.roads);
+      gl.uniformMatrix4fv(loc.uModel, false, mat4Identity());
+      gl.uniform4f(loc.uColor, 1, 1, 1, 1);
+      gl.bindTexture(gl.TEXTURE_2D, texRoad);
+      gl.uniform1f(loc.uUseTex, 1);
+      gl.uniform1f(loc.uEmissive, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, staticWorld.roads.count);
+
+      bindMesh(staticWorld.sidewalks);
+      gl.uniform4f(loc.uColor, 0.95, 0.92, 0.98, 1);
+      gl.bindTexture(gl.TEXTURE_2D, texSidewalk);
+      gl.drawArrays(gl.TRIANGLES, 0, staticWorld.sidewalks.count);
+
+      // 3. Buildings + Neon signs
+      for (const b of buildings) {
+        drawBox(b.cx, b.h / 2, b.cz, b.w, b.h, b.d, b.color, 0, texBuilding, 0.12);
+        // Rooftop parapet trim
+        drawBox(b.cx, b.h + 0.3, b.cz, b.w + 0.4, 0.6, b.d + 0.4, [0.92, 0.9, 0.95, 1]);
+      }
+      for (const ns of neonSigns) {
+        drawBox(ns.cx, ns.h - 1.2, ns.cz + ns.d / 2 + 0.18, ns.w * 0.72, 0.7, 0.25, ns.color, 0, null, 0.95);
+        drawBox(ns.cx, ns.h - 1.2, ns.cz - ns.d / 2 - 0.18, ns.w * 0.72, 0.7, 0.25, ns.color, 0, null, 0.95);
+      }
+
+      // 4. Stunt Ramps
+      for (const r of ramps) {
+        drawRamp(r.x, 0, r.z, r.w, r.h, r.l, r.yaw, [1, 0.74, 0.22, 1]);
+      }
+
+      // 5. Palm Trees & Street Lamps
+      for (const pt of palmTrees) {
+        drawBox(pt.x, pt.h / 2, pt.z, 0.55, pt.h, 0.55, [0.54, 0.36, 0.22, 1], 0.2);
+        drawBox(pt.x, pt.h, pt.z, 3.6, 0.45, 0.9, [0.22, 0.78, 0.36, 1], 0.3);
+        drawBox(pt.x, pt.h + 0.1, pt.z, 0.9, 0.45, 3.6, [0.18, 0.72, 0.32, 1], 0.9);
+      }
+      for (const sl of streetLamps) {
+        drawBox(sl.x, 3.2, sl.z, 0.22, 6.4, 0.22, [0.22, 0.24, 0.3, 1]);
+        drawBox(sl.x, 6.3, sl.z, 0.85, 0.25, 0.85, [1, 0.86, 0.62, 1], 0, null, 1);
+      }
+
+      // 6. Pickups (spinning floating icons)
+      for (const pk of pickups) {
+        if (pk.taken > 0) continue;
+        const bob = 1.0 + Math.sin(simTime * 3.5 + pk.x) * 0.25;
+        const col = pk.kind === 'cash' ? [0.25, 0.95, 0.52, 1] : pk.kind === 'hp' ? [1, 0.28, 0.38, 1] : [0.22, 0.86, 1, 1];
+        drawBox(pk.x, bob, pk.z, 0.85, 0.85, 0.85, col, simTime * 2.1, null, 0.9);
+      }
+
+      // 7. Vehicles
+      for (const c of cars) drawCarModel(c);
+
+      // 8. NPCs & Player
+      for (const n of npcs) {
+        drawHumanoid(n.x, n.y, n.z, n.yaw, n.shirt, n.pants, n.walkPhase, false, n.dead);
+      }
+      if (!player.inCar) {
+        drawHumanoid(player.x, player.y, player.z, player.yaw, [0.14, 0.12, 0.18, 1], [0.78, 0.16, 0.24, 1], player.walkPhase, true, player.dead);
+      }
+
+      // 9. Tracers
+      for (const tr of tracers) {
+        const mx = (tr.x1 + tr.x2) / 2, my = (tr.y1 + tr.y2) / 2, mz = (tr.z1 + tr.z2) / 2;
+        const len = Math.hypot(tr.x2 - tr.x1, tr.z2 - tr.z1);
+        const yaw = Math.atan2(tr.x2 - tr.x1, tr.z2 - tr.z1);
+        drawBox(mx, my, mz, 0.11, 0.11, Math.min(len, 18), tr.color, yaw, null, 1);
+      }
+
+      // 10. Particles
+      for (const pt of particles) {
+        const a = Math.max(0, pt.life / pt.maxLife);
+        drawBox(pt.x, pt.y, pt.z, pt.size * a + 0.08, pt.size * a + 0.08, pt.size * a + 0.08, [pt.color[0], pt.color[1], pt.color[2], a], pt.life * 6, null, 0.8);
+      }
+
+      renderMinimap();
+    }
+
+    // ==================== MINIMAP ====================
+    const mm = document.getElementById('minimap');
+    const mmCtx = mm.getContext('2d');
+    function renderMinimap() {
+      const s = mm.width;
+      const half = s / 2;
+      const scale = 0.72;
+      const px = player.inCar ? player.inCar.x : player.x;
+      const pz = player.inCar ? player.inCar.z : player.z;
+
+      mmCtx.clearRect(0, 0, s, s);
+      mmCtx.fillStyle = '#142b3c';
+      mmCtx.fillRect(0, 0, s, s);
+
+      mmCtx.save();
+      mmCtx.translate(half, half);
+
+      // Beach/ocean line
+      mmCtx.fillStyle = '#1b5f7a';
+      mmCtx.fillRect((82 - px) * scale, -half, 200, s * 2);
+
+      // Roads
+      mmCtx.fillStyle = '#3c3e4d';
+      for (const r of ROAD_LINES) {
+        mmCtx.fillRect((r - 7 - px) * scale, (-99 - pz) * scale, 14 * scale, 198 * scale);
+        mmCtx.fillRect((-84 - px) * scale, (r - 7 - pz) * scale, 168 * scale, 14 * scale);
+      }
+      // Park
+      mmCtx.fillStyle = '#3d8850';
+      mmCtx.fillRect((-17 - px) * scale, (-17 - pz) * scale, 34 * scale, 34 * scale);
+
+      // Pickups
+      for (const pk of pickups) {
+        if (pk.taken > 0) continue;
+        mmCtx.fillStyle = pk.kind === 'cash' ? '#42e88c' : pk.kind === 'hp' ? '#ff5577' : '#38e8ff';
+        mmCtx.beginPath();
+        mmCtx.arc((pk.x - px) * scale, (pk.z - pz) * scale, 2.5, 0, Math.PI * 2);
+        mmCtx.fill();
+      }
+      // Cars
+      for (const c of cars) {
+        if (c === player.inCar || c.burned) continue;
+        mmCtx.fillStyle = c.kind === 'police' ? (Math.sin(simTime * 14) > 0 ? '#ff3344' : '#3388ff') : '#d8d8e6';
+        mmCtx.fillRect((c.x - px) * scale - 2, (c.z - pz) * scale - 2, 4, 4);
+      }
+      // Enemies
+      for (const n of npcs) {
+        if (n.dead) continue;
+        if (n.kind === 'civ' && !n.hostile) continue;
+        mmCtx.fillStyle = n.kind === 'cop' ? '#4db8ff' : '#ff4d6d';
+        mmCtx.beginPath();
+        mmCtx.arc((n.x - px) * scale, (n.z - pz) * scale, 2.8, 0, Math.PI * 2);
+        mmCtx.fill();
+      }
+
+      // Player arrow (rotated with camera)
+      mmCtx.rotate(-camYaw);
+      mmCtx.fillStyle = '#ffffff';
+      mmCtx.beginPath();
+      mmCtx.moveTo(0, 6);
+      mmCtx.lineTo(-4.5, -5);
+      mmCtx.lineTo(4.5, -5);
+      mmCtx.closePath();
+      mmCtx.fill();
+      mmCtx.restore();
+    }
+
+    function loop(ts) {
+      if (!lastTime) lastTime = ts;
+      const dt = Math.min(0.05, (ts - lastTime) / 1000);
+      lastTime = ts;
+      if (gameStarted) updateSimulation(dt);
+      else simTime += dt;
+      renderFrame();
+      requestAnimationFrame(loop);
+    }
+
+    // Idle scenic camera on start screen
+    player.yaw = -0.8;
+    camYaw = 0.65;
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>
